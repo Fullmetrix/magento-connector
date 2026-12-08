@@ -1,5 +1,5 @@
 {
-  "version": "1.8.1",
+  "version": "1.8.3",
   "minimumRequired": "1.1.0",
-  "changelog": "Le module fonctionne sur les boutiques où Magento Inventory (MSI) est désactivé ou retiré : la synchronisation ne répond plus 500, le stock est lu dans le stock classique de Magento et suit les ventes, annulations et remboursements. MSI n'est plus une dépendance obligatoire. Après la mise à jour, lancez setup:upgrade, setup:di:compile, setup:static-content:deploy (avec les langues de la boutique), cron:run --group=fullmetrix puis cache:flush : en mode production, sans setup:di:compile ni setup:static-content:deploy, la boutique répond 500."
+  "changelog": "Avoir Amasty Store Credit envoyé sur la commande et sur l'avoir quand le module Amasty est installé (store_credit_amount), port remboursé et sa taxe envoyés sur l'avoir (shipping_lines), coût d'achat unitaire de chaque ligne (base_cost, dans la devise de la commande), produits groupés compris. Aucune requête ajoutée. Après la mise à jour, lancez setup:upgrade, setup:di:compile, setup:static-content:deploy (avec les langues de la boutique), cron:run --group=fullmetrix puis cache:flush."
 }

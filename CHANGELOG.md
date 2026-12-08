@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.8.3
+
+- Produit groupé (bundle) : `unit_cost` est la somme de `base_cost` x quantité de chaque enfant, ramenée à une unité du parent. Si un enfant n'a pas de coût, `null` plutôt qu'un coût sous-estimé.
+- Aucune requête ajoutée : les enfants sont déjà chargés avec la commande.
+- Après la mise à jour, lancer `setup:upgrade`, `setup:di:compile`, `setup:static-content:deploy` (avec les langues de la boutique), `cron:run --group=fullmetrix` puis `cache:flush`.
+
+## 1.8.2
+
+- Avoir Amasty Store Credit : quand les colonnes `amstorecredit_amount` existent, la commande et l'avoir envoient `store_credit_amount` et `base_store_credit_amount`. Sans Amasty, rien n'est ajouté. La valeur vient de la ligne déjà chargée, sans requête.
+- L'avoir envoie le port remboursé hors taxe et sa taxe dans `shipping_lines` (`total`, `total_tax`), le format déjà lu pour les remboursements WooCommerce.
+- Chaque ligne de commande envoie son coût d'achat unitaire hors taxe dans la devise de la commande (`unit_cost`), lu dans `base_cost` de la ligne ou de l'enfant d'un produit configurable. Un coût absent ou à 0 est envoyé `null`.
+- Après la mise à jour, lancer `setup:upgrade`, `setup:di:compile`, `setup:static-content:deploy` (avec les langues de la boutique), `cron:run --group=fullmetrix` puis `cache:flush`.
+
 ## 1.8.1
 
 - Le module fonctionne quand Magento Inventory (MSI) est désactivé ou retiré par composer. Avant, toutes les routes de synchronisation répondaient 500 (`Cannot instantiate interface Magento\InventorySalesApi\Api\StockResolverInterface`) parce que les services MSI étaient injectés dès la construction des contrôleurs.

@@ -92,6 +92,13 @@ class EntitySerializer
     private const MAX_RELATED_TABLES = 20;
 
     /**
+     * Colonnes d'Amasty Store Credit sur sales_order et sales_creditmemo.
+     */
+    private const STORE_CREDIT_KEY = 'amstorecredit_amount';
+
+    private const STORE_CREDIT_BASE_KEYS = ['amstorecredit_base_amount', 'base_amstorecredit_amount'];
+
+    /**
      * Prefixes des modules du coeur Magento. Tout ce qui ne commence pas par
      * l'un d'eux est considere comme une table de module tiers, ce qui vise
      * juste sans avoir a maintenir la liste des centaines de tables du coeur.
@@ -315,6 +322,7 @@ class EntitySerializer
             'tax_lines' => $taxLines,
             'payments' => $payments,
             'refunds' => $refundDates,
+        ] + $this->storeCreditFields($order->getData()) + [
             'meta_data' => array_merge(
                 $this->relatedMetaFor('orders', (int) $order->getEntityId()),
                 $this->extraAttributesMeta($order->getData(), self::ORDER_MAPPED_KEYS),
@@ -707,6 +715,17 @@ class EntitySerializer
             ];
         }
 
+        $shippingAmount = (float) $creditmemo->getShippingAmount();
+        $shippingTax = (float) $creditmemo->getShippingTaxAmount();
+        $shippingLines = [];
+        if ($shippingAmount > 0 || $shippingTax > 0) {
+            $shippingLines[] = [
+                'id' => 'shipping',
+                'total' => $this->money($shippingAmount),
+                'total_tax' => $this->money($shippingTax),
+            ];
+        }
+
         return [
             'id' => (int) $creditmemo->getEntityId(),
             'parent_id' => (int) $creditmemo->getOrderId(),
@@ -717,9 +736,94 @@ class EntitySerializer
             'reason' => (string) ($creditmemo->getCustomerNote() ?: ''),
             'customer_email' => null !== $order ? (string) $order->getCustomerEmail() : null,
             'date_created' => $this->iso((string) $creditmemo->getCreatedAt()),
+            'shipping_lines' => $shippingLines,
             'line_items' => $lineItems,
+        ] + $this->storeCreditFields($creditmemo->getData()) + [
             'meta_data' => $this->extraAttributesMeta($creditmemo->getData(), self::REFUND_MAPPED_KEYS),
         ];
+    }
+
+    /**
+     * Part payee ou remboursee en avoir Amasty.
+     *
+     * Seulement quand la colonne existe : la ligne chargee porte toutes les colonnes de la table.
+     *
+     * @param array $data
+     * @return array
+     */
+    private function storeCreditFields(array $data): array
+    {
+        if (!\array_key_exists(self::STORE_CREDIT_KEY, $data)) {
+            return [];
+        }
+        $base = null;
+        foreach (self::STORE_CREDIT_BASE_KEYS as $key) {
+            if (\array_key_exists($key, $data)) {
+                $base = $data[$key];
+                break;
+            }
+        }
+
+        return [
+            'store_credit_amount' => $this->money($data[self::STORE_CREDIT_KEY]),
+            'base_store_credit_amount' => $this->money($base ?? $data[self::STORE_CREDIT_KEY]),
+        ];
+    }
+
+    /**
+     * Cout d'achat unitaire HT de la ligne dans la devise de la commande :
+     * base_cost de la ligne, de l'enfant d'un produit configurable, ou somme
+     * des enfants d'un produit groupe (bundle) ramenee a une unite du parent.
+     *
+     * @param OrderItem $item
+     * @param float $baseToOrderRate
+     * @return string|null
+     */
+    private function lineUnitCost(OrderItem $item, float $baseToOrderRate): ?string
+    {
+        $cost = (float) $item->getBaseCost();
+        if ($cost <= 0 && 'configurable' === $item->getProductType()) {
+            foreach ($item->getChildrenItems() as $child) {
+                $cost = (float) $child->getBaseCost();
+                break;
+            }
+        }
+        if ($cost <= 0 && 'bundle' === $item->getProductType()) {
+            $cost = $this->bundleUnitCost($item);
+        }
+        if ($cost <= 0) {
+            return null;
+        }
+
+        return number_format($cost * ($baseToOrderRate > 0 ? $baseToOrderRate : 1), 6, '.', '');
+    }
+
+    /**
+     * Cout unitaire d'un produit groupe.
+     *
+     * Somme base_cost x quantite de chaque enfant, divisee par la quantite du parent. 0 si un enfant n'a pas de cout.
+     *
+     * @param OrderItem $item
+     * @return float
+     */
+    private function bundleUnitCost(OrderItem $item): float
+    {
+        $parentQty = (float) $item->getQtyOrdered();
+        if ($parentQty <= 0) {
+            return 0.0;
+        }
+        $total = 0.0;
+        $children = 0;
+        foreach ($item->getChildrenItems() as $child) {
+            $childCost = (float) $child->getBaseCost();
+            if ($childCost <= 0) {
+                return 0.0;
+            }
+            $total += $childCost * (float) $child->getQtyOrdered();
+            ++$children;
+        }
+
+        return $children > 0 ? $total / $parentQty : 0.0;
     }
 
     /**
@@ -730,6 +834,7 @@ class EntitySerializer
      */
     private function lineItems(Order $order): array
     {
+        $baseToOrderRate = (float) $order->getBaseToOrderRate();
         $items = [];
         foreach ($order->getAllVisibleItems() as $item) {
             if (!$item instanceof OrderItem) {
@@ -777,6 +882,7 @@ class EntitySerializer
                 'discount' => $this->money($discount),
                 'total_tax' => $this->money((float) $item->getTaxAmount()),
                 'tax_rate' => (float) $item->getTaxPercent(),
+                'unit_cost' => $this->lineUnitCost($item, $baseToOrderRate),
                 'meta_data' => $metaData,
             ];
         }
