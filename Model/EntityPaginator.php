@@ -113,6 +113,21 @@ class EntityPaginator
     }
 
     /**
+     * Counts every exported entity, as the counts route reports them.
+     *
+     * @return array
+     */
+    public function countAll(): array
+    {
+        $counts = [];
+        foreach (self::ENTITIES as $entity) {
+            $counts[$entity] = $this->countByEntity($entity);
+        }
+
+        return $counts;
+    }
+
+    /**
      * Counts the by entity.
      *
      * @param string $entity

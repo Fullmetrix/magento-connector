@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.9.0
+
+- Collecte par la boutique : quand Cloudflare ou un pare-feu bloque les appels de Fullmetrix, la boutique demande à Fullmetrix ce qu'il attend (`collect/claim`), l'exécute et dépose le résultat (`collect/push`). Appels signés (signature v2), réponse vérifiée avec le nonce envoyé, TLS vérifié, aucune redirection suivie.
+- Nouveau groupe de cron `fullmetrix_collect`, dans son propre processus, chaque minute : il sort aussitôt si rien n'est dû et travaille 50 s au plus. Après une connexion ou une mise à jour, il demande tout de suite puis chaque minute pendant 15 minutes. Trois passages de suite en échec : pause de 5 minutes, séparée des webhooks.
+- Commande `bin/magento fullmetrix:collect:run` pour lancer un passage à la main. Si la zone Magento est déjà posée hors crontab, elle refuse de collecter (code de sortie 1) plutôt que d'envoyer des prix sans règles catalogue.
+- La demande de renvoi de tous les produits est maintenant datée. En collecte, l'accusé ne l'efface que si elle date d'avant le début de la collecte ; l'accusé direct garde son comportement.
+- Le back-office affiche la synchro en cours et la dernière synchro aussi pour une collecte.
+- Liste fermée : comptes, pages de flux, commandes récentes, et l'accusé de rafraîchissement des produits. Aucune autre commande, aucune création de coupon.
+- Les pages sont coupées entre deux lignes, avec un curseur qui avance même sur une ligne illisible. Une erreur renvoie 500, jamais une page déclarée complète.
+- Même contexte que l'export direct : boutique configurée et sa langue, adresses des médias et des produits en https quand la boutique en a, règles de prix catalogue appliquées au prix final (Magento ne les active que sur la vitrine, le module les active seulement pendant la collecte). Sans `Magento_CatalogRule`, rien ne casse.
+- Le flux direct (`/fullmetrix/api/stream`) renvoie exactement les mêmes octets et les mêmes en-têtes. Son moteur est maintenant dans `StreamExporter`.
+- Déconnexion : l'état de la collecte est effacé.
+- Après la mise à jour, lancer `setup:upgrade`, `setup:di:compile`, `setup:static-content:deploy` (avec les langues de la boutique), `cron:run --group=fullmetrix`, `cron:run --group=fullmetrix_collect` puis `cache:flush`. Un hébergeur qui liste les groupes de cron à la main doit ajouter `fullmetrix_collect`.
+
 ## 1.8.3
 
 - Produit groupé (bundle) : `unit_cost` est la somme de `base_cost` x quantité de chaque enfant, ramenée à une unité du parent. Si un enfant n'a pas de coût, `null` plutôt qu'un coût sous-estimé.

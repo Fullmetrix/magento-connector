@@ -110,34 +110,7 @@ abstract class AbstractApiAction implements \Magento\Framework\App\ActionInterfa
      */
     protected function serializeRow(string $entity, object $row): ?array
     {
-        return match ($entity) {
-            'orders' => $this->serializer->serializeOrder($row),
-            'customers' => $this->serializer->serializeCustomer($row),
-            'products' => $this->serializer->serializeProduct($row),
-            'categories' => $this->serializer->serializeCategory($row),
-            'coupons' => $this->serializer->serializeCoupon($row),
-            'refunds' => $this->serializer->serializeRefund($row),
-            default => null,
-        };
-    }
-
-    /**
-     * Line type.
-     *
-     * @param string $entity
-     * @return string
-     */
-    protected function lineType(string $entity): string
-    {
-        return match ($entity) {
-            'orders' => 'order',
-            'customers' => 'customer',
-            'products' => 'product',
-            'categories' => 'category',
-            'coupons' => 'coupon',
-            'refunds' => 'refund',
-            default => $entity,
-        };
+        return $this->serializer->serialize($entity, $row);
     }
 
     /**

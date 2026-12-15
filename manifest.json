@@ -1,5 +1,5 @@
 {
-  "version": "1.8.3",
+  "version": "1.9.0",
   "minimumRequired": "1.1.0",
-  "changelog": "Avoir Amasty Store Credit envoyé sur la commande et sur l'avoir quand le module Amasty est installé (store_credit_amount), port remboursé et sa taxe envoyés sur l'avoir (shipping_lines), coût d'achat unitaire de chaque ligne (base_cost, dans la devise de la commande), produits groupés compris. Aucune requête ajoutée. Après la mise à jour, lancez setup:upgrade, setup:di:compile, setup:static-content:deploy (avec les langues de la boutique), cron:run --group=fullmetrix puis cache:flush."
+  "changelog": "Collecte par la boutique : quand Cloudflare bloque les appels de Fullmetrix, la boutique envoie elle-même ses données par le cron (groupe fullmetrix_collect, chaque minute, sort aussitôt si rien n'est attendu). Prix avec les règles de prix catalogue, adresses sécurisées, boutique et langue configurées, comme l'export direct. Le flux direct ne change pas. Après la mise à jour, lancez setup:upgrade, setup:di:compile, setup:static-content:deploy (avec les langues de la boutique), cron:run --group=fullmetrix, cron:run --group=fullmetrix_collect puis cache:flush."
 }

@@ -9,20 +9,18 @@ use Fullmetrix\Connector\Model\EntityPaginator;
 use Fullmetrix\Connector\Model\EntitySerializer;
 use Fullmetrix\Connector\Model\HmacRequestVerifier;
 use Fullmetrix\Connector\Model\HttpClient;
+use Fullmetrix\Connector\Model\StreamExporter;
 use Fullmetrix\Connector\Model\WebhookDispatcher;
 use Magento\Framework\App\Action\HttpGetActionInterface;
 use Magento\Framework\App\RequestInterface;
 use Magento\Framework\Controller\Result\JsonFactory;
 use Magento\Framework\Controller\ResultInterface;
-use Psr\Log\LoggerInterface;
 
 /**
  * Streams every supported entity to Fullmetrix as newline delimited JSON.
  */
 class Stream extends AbstractApiAction implements HttpGetActionInterface
 {
-    private const MAX_CONSECUTIVE_FAILURES = 3;
-
     /**
      * Output stream the NDJSON lines are written to.
      *
@@ -38,7 +36,7 @@ class Stream extends AbstractApiAction implements HttpGetActionInterface
      * @param EntitySerializer $serializer
      * @param Config $config
      * @param WebhookDispatcher $dispatcher
-     * @param LoggerInterface $logger
+     * @param StreamExporter $exporter
      */
     public function __construct(
         RequestInterface $request,
@@ -48,7 +46,7 @@ class Stream extends AbstractApiAction implements HttpGetActionInterface
         EntitySerializer $serializer,
         Config $config,
         private readonly WebhookDispatcher $dispatcher,
-        private readonly LoggerInterface $logger,
+        private readonly StreamExporter $exporter,
     ) {
         parent::__construct($request, $jsonFactory, $verifier, $paginator, $serializer, $config);
     }
@@ -87,57 +85,13 @@ class Stream extends AbstractApiAction implements HttpGetActionInterface
             'supports_from_id' => true,
         ]);
 
-        $totalCount = 0;
-        $counts = [];
-        $failed = false;
-        foreach ($entities as $currentEntity) {
-            $count = 0;
-            $lastCursor = $fromId;
-            $failures = 0;
-            $prefetch = function (array $ids) use ($currentEntity): void {
-                $this->serializer->releaseLoadedEntities();
-                $this->serializer->prefetchRelated($currentEntity, $ids);
-            };
-            while (true) {
-                try {
-                    $rows = $this->paginator->streamKeyset($currentEntity, 1000, $since, $prefetch, $lastCursor);
-                    foreach ($rows as $row) {
-                        $payload = $this->serializeRow($currentEntity, $row);
-                        if (null === $payload) {
-                            continue;
-                        }
-                        $cursor = $this->paginator->cursorValue($currentEntity, $row);
-                        $line = ['type' => $this->lineType($currentEntity), '_cursor' => $cursor, 'data' => $payload];
-                        $this->emit($line);
-                        $lastCursor = $cursor ?? $lastCursor;
-                        $failures = 0;
-                        ++$count;
-                    }
-                    break;
-                } catch (\Throwable $e) {
-                    $this->logger->critical($e);
-                    if (++$failures >= self::MAX_CONSECUTIVE_FAILURES) {
-                        $this->emit([
-                            'type' => 'fatal',
-                            'entity' => $currentEntity,
-                            'reason' => 'query_failed',
-                            'last_id' => (int) $lastCursor,
-                            'sent' => $count,
-                        ]);
-                        $failed = true;
-                        break 2;
-                    }
-                    $this->pauseAfterFailure($failures);
-                }
-            }
-            $this->emit(['type' => 'entity_complete', 'entity' => $currentEntity, 'count' => $count]);
-            $counts[$currentEntity] = $count;
-            $totalCount += $count;
-        }
+        $result = $this->exporter->stream($entities, $since, $fromId, function (array $line): void {
+            $this->emit($line);
+        });
 
-        if (!$failed) {
-            $this->config->markSyncCompleted($counts);
-            $this->emit(['type' => 'done', 'completed_at' => $this->isoNow(), 'count' => $totalCount]);
+        if (!$result['failed']) {
+            $this->config->markSyncCompleted($result['counts']);
+            $this->emit(['type' => 'done', 'completed_at' => $this->isoNow(), 'count' => $result['total']]);
         }
 
         $this->flushQueueIfCronStalled();
@@ -145,18 +99,6 @@ class Stream extends AbstractApiAction implements HttpGetActionInterface
         // The body is already written and flushed, letting Magento render a response would corrupt the stream.
         // phpcs:ignore Magento2.Security.LanguageConstruct.ExitUsage
         exit(0);
-    }
-
-    /**
-     * Waits before reading the same page again.
-     *
-     * @param int $failures
-     * @return void
-     */
-    protected function pauseAfterFailure(int $failures): void
-    {
-        // phpcs:ignore Magento2.Functions.DiscouragedFunction
-        sleep(2 * $failures);
     }
 
     /**
@@ -217,7 +159,7 @@ class Stream extends AbstractApiAction implements HttpGetActionInterface
             return;
         }
 
-        $encoded = json_encode($row, \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES) ?: '{}';
+        $encoded = json_encode($row, StreamExporter::JSON_FLAGS) ?: '{}';
 
         // phpcs:ignore Magento2.Functions.DiscouragedFunction
         fwrite($this->outputHandle, $encoded . "\n");

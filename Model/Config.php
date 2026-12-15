@@ -9,7 +9,7 @@ use Magento\Framework\FlagManager;
 
 class Config
 {
-    public const VERSION = '1.8.3';
+    public const VERSION = '1.9.0';
 
     public const FLAG_CONNECTION_CODE = 'fullmetrix_connection_code';
     public const FLAG_CONNECTION_SECRET = 'fullmetrix_connection_secret';
@@ -28,6 +28,9 @@ class Config
     public const FLAG_COMMAND_NONCES = 'fullmetrix_command_nonces';
     public const FLAG_TRACKER_SYNC = 'fullmetrix_tracker_sync';
     public const FLAG_MODULE_VERSION = 'fullmetrix_module_version';
+    public const FLAG_COLLECT = 'fullmetrix_collect';
+    public const FLAG_COLLECT_ROWS = 'fullmetrix_collect_rows';
+    public const COLLECT_BOOST_SECONDS = 900;
     public const NONCE_STORED = 'stored';
     public const NONCE_REPLAYED = 'replayed';
     public const NONCE_FAILED = 'failed';
@@ -213,6 +216,10 @@ class Config
         $this->writeFlag(self::FLAG_STORE_ID, $storeId);
         $this->removeFlag(self::FLAG_PLUGIN_CONFIG);
         $this->removeFlag(self::FLAG_PLUGIN_CONFIG_AT);
+        $this->writeFlag(self::FLAG_COLLECT, [
+            'version' => self::VERSION,
+            'boost_until' => time() + self::COLLECT_BOOST_SECONDS,
+        ]);
     }
 
     /**
@@ -250,6 +257,8 @@ class Config
         $this->removeFlag(self::FLAG_LAST_SYNC);
         $this->removeFlag(self::FLAG_SYNC_IN_PROGRESS);
         $this->removeFlag(self::FLAG_TRACKER_SYNC);
+        $this->removeFlag(self::FLAG_COLLECT);
+        $this->removeFlag(self::FLAG_COLLECT_ROWS);
     }
 
     /**
@@ -556,6 +565,64 @@ class Config
     }
 
     /**
+     * Returns the collection schedule and circuit breaker, read from the flag table on every call.
+     *
+     * @return array
+     */
+    public function getCollectState(): array
+    {
+        $value = $this->flagManager->getFlagData(self::FLAG_COLLECT);
+
+        return \is_array($value) ? $value : [];
+    }
+
+    /**
+     * Stores the collection schedule and circuit breaker.
+     *
+     * @param array $state
+     * @return void
+     */
+    public function saveCollectState(array $state): void
+    {
+        $this->writeFlag(self::FLAG_COLLECT, $state);
+    }
+
+    /**
+     * Returns the rows counted so far per entity by the collection, to report the last sync.
+     *
+     * @return array
+     */
+    public function getCollectRows(): array
+    {
+        $value = $this->flagManager->getFlagData(self::FLAG_COLLECT_ROWS);
+
+        return \is_array($value) ? $value : [];
+    }
+
+    /**
+     * Stores the rows counted so far per entity by the collection.
+     *
+     * @param array $rows
+     * @return void
+     */
+    public function saveCollectRows(array $rows): void
+    {
+        $this->writeFlag(self::FLAG_COLLECT_ROWS, $rows);
+    }
+
+    /**
+     * Returns the connection code read from the flag table, bypassing the one minute cache.
+     *
+     * @return string
+     */
+    public function freshConnectionCode(): string
+    {
+        $value = $this->flagManager->getFlagData(self::FLAG_CONNECTION_CODE);
+
+        return \is_string($value) && (bool) $this->flagManager->getFlagData(self::FLAG_REGISTERED) ? $value : '';
+    }
+
+    /**
      * Returns how long the full page cache keeps a page, which bounds how long an old tag stays served.
      *
      * @return int
@@ -601,7 +668,7 @@ class Config
     public function markAllProductsForRefresh(): void
     {
         if ($this->isRegistered()) {
-            $this->writeFlag(self::FLAG_REFRESH_ALL_PRODUCTS, true);
+            $this->writeFlag(self::FLAG_REFRESH_ALL_PRODUCTS, time());
         }
     }
 
@@ -623,6 +690,30 @@ class Config
     public function clearAllProductsRefresh(): void
     {
         $this->removeFlag(self::FLAG_REFRESH_ALL_PRODUCTS);
+    }
+
+    /**
+     * Clears the request to resend every product only when it was made before the given time.
+     *
+     * A request made later, or stored without its time, is kept for the next export.
+     *
+     * @param int $before
+     * @return bool
+     */
+    public function clearAllProductsRefreshRequestedBefore(int $before): bool
+    {
+        $requestedAt = $this->flagManager->getFlagData(self::FLAG_REFRESH_ALL_PRODUCTS);
+        if (null === $requestedAt) {
+            unset($this->flags[self::FLAG_REFRESH_ALL_PRODUCTS]);
+
+            return true;
+        }
+        if (!\is_int($requestedAt) || $requestedAt <= 0 || $requestedAt >= $before) {
+            return false;
+        }
+        $this->removeFlag(self::FLAG_REFRESH_ALL_PRODUCTS);
+
+        return true;
     }
 
     /**

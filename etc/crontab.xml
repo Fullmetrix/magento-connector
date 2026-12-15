@@ -13,4 +13,9 @@
             <schedule>*/10 * * * *</schedule>
         </job>
     </group>
+    <group id="fullmetrix_collect">
+        <job name="fullmetrix_collect" instance="Fullmetrix\Connector\Cron\Collect" method="execute">
+            <schedule>* * * * *</schedule>
+        </job>
+    </group>
 </config>

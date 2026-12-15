@@ -111,6 +111,74 @@ class HttpClient
     }
 
     /**
+     * Posts a signed collection call and returns the answer with its headers.
+     *
+     * TLS is verified, redirects are never followed and curl never adds an Expect header.
+     *
+     * @param string $url
+     * @param string $body
+     * @param array $headers
+     * @param int $connectTimeoutMs
+     * @param int $totalTimeoutMs
+     * @return array{status: int, body: string, headers: array, error: string}
+     */
+    public function postSigned(
+        string $url,
+        string $body,
+        array $headers,
+        int $connectTimeoutMs,
+        int $totalTimeoutMs
+    ): array {
+        $received = [];
+        // The connector needs the raw call here, the Magento wrapper does not cover it.
+        // phpcs:ignore Magento2.Functions.DiscouragedFunction
+        $ch = curl_init($url);
+        // The connector needs the raw call here, the Magento wrapper does not cover it.
+        // phpcs:ignore Magento2.Functions.DiscouragedFunction
+        curl_setopt_array($ch, [
+            CURLOPT_POST => true,
+            CURLOPT_POSTFIELDS => $body,
+            CURLOPT_HTTPHEADER => array_merge($headers, ['Expect:']),
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT_MS => $totalTimeoutMs,
+            CURLOPT_CONNECTTIMEOUT_MS => $connectTimeoutMs,
+            CURLOPT_NOSIGNAL => true,
+            CURLOPT_FOLLOWLOCATION => false,
+            CURLOPT_SSL_VERIFYPEER => true,
+            CURLOPT_SSL_VERIFYHOST => 2,
+            CURLOPT_HEADERFUNCTION => static function ($handle, string $line) use (&$received): int {
+                $colon = strpos($line, ':');
+                if (false !== $colon) {
+                    $received[strtolower(trim(substr($line, 0, $colon)))] = trim(substr($line, $colon + 1));
+                }
+
+                return \strlen($line);
+            },
+        ]);
+        // The connector needs the raw call here, the Magento wrapper does not cover it.
+        // phpcs:ignore Magento2.Functions.DiscouragedFunction
+        $responseBody = curl_exec($ch);
+        // The connector needs the raw call here, the Magento wrapper does not cover it.
+        // phpcs:ignore Magento2.Functions.DiscouragedFunction
+        $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+        // The connector needs the raw call here, the Magento wrapper does not cover it.
+        // phpcs:ignore Magento2.Functions.DiscouragedFunction
+        $error = curl_error($ch);
+        if (\PHP_VERSION_ID < 80000) {
+            // The connector needs the raw call here, the Magento wrapper does not cover it.
+            // phpcs:ignore Magento2.Functions.DiscouragedFunction
+            curl_close($ch);
+        }
+
+        return [
+            'status' => false === $responseBody ? 0 : $status,
+            'body' => \is_string($responseBody) ? $responseBody : '',
+            'headers' => $received,
+            'error' => $error,
+        ];
+    }
+
+    /**
      * Posts one delivery and tells whether it was taken, refused, or never reached the API.
      *
      * @param string $url

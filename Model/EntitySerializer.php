@@ -196,6 +196,26 @@ class EntitySerializer
     }
 
     /**
+     * Serializes one row of an exported entity, null for an entity the module does not export.
+     *
+     * @param string $entity
+     * @param object $row
+     * @return array|null
+     */
+    public function serialize(string $entity, object $row): ?array
+    {
+        return match ($entity) {
+            'orders' => $this->serializeOrder($row),
+            'customers' => $this->serializeCustomer($row),
+            'products' => $this->serializeProduct($row),
+            'categories' => $this->serializeCategory($row),
+            'coupons' => $this->serializeCoupon($row),
+            'refunds' => $this->serializeRefund($row),
+            default => null,
+        };
+    }
+
+    /**
      * Serializes the order.
      *
      * @param Order $order

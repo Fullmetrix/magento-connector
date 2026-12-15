@@ -11,7 +11,35 @@
                     Fullmetrix\Connector\Console\DisconnectCommand
                 </item>
                 <item name="fullmetrix_status" xsi:type="object">Fullmetrix\Connector\Console\StatusCommand</item>
+                <item name="fullmetrix_collect_run" xsi:type="object">
+                    Fullmetrix\Connector\Console\CollectCommand
+                </item>
             </argument>
+        </arguments>
+    </type>
+    <type name="Fullmetrix\Connector\Console\CollectCommand">
+        <arguments>
+            <argument name="runner" xsi:type="object">Fullmetrix\Connector\Model\Collect\CollectRunner\Proxy</argument>
+        </arguments>
+    </type>
+    <type name="Fullmetrix\Connector\Cron\Collect">
+        <arguments>
+            <argument name="runner" xsi:type="object">Fullmetrix\Connector\Model\Collect\CollectRunner\Proxy</argument>
+        </arguments>
+    </type>
+    <type name="Fullmetrix\Connector\Model\Collect\CollectRunner">
+        <arguments>
+            <argument name="executor" xsi:type="object">
+                Fullmetrix\Connector\Model\Collect\RequestExecutor\Proxy
+            </argument>
+            <argument name="environment" xsi:type="object">
+                Fullmetrix\Connector\Model\Collect\CollectEnvironment\Proxy
+            </argument>
+        </arguments>
+    </type>
+    <type name="Fullmetrix\Connector\Model\Collect\CollectEnvironment">
+        <arguments>
+            <argument name="emulation" xsi:type="object">Magento\Store\Model\App\Emulation\Proxy</argument>
         </arguments>
     </type>
     <type name="Fullmetrix\Connector\Observer\OrderPlaceAfter">

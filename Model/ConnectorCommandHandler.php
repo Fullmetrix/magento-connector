@@ -26,9 +26,15 @@ class ConnectorCommandHandler
     public function handle(string $action, array $payload): array
     {
         if ('sync.products.acknowledge' === $action) {
-            $this->config->clearAllProductsRefresh();
+            if (!\array_key_exists('requested_before', $payload)) {
+                $this->config->clearAllProductsRefresh();
 
-            return ['success' => true, 'data' => ['acknowledged' => true]];
+                return ['success' => true, 'data' => ['acknowledged' => true]];
+            }
+            $before = \is_string($payload['requested_before']) ? strtotime($payload['requested_before']) : false;
+            $cleared = false !== $before && $this->config->clearAllProductsRefreshRequestedBefore($before);
+
+            return ['success' => true, 'data' => ['acknowledged' => $cleared]];
         }
 
         return $this->couponCommandHandler->handle($action, $payload);

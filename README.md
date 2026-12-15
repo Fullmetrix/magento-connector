@@ -13,10 +13,19 @@ bin/magento setup:upgrade
 bin/magento setup:di:compile
 bin/magento setup:static-content:deploy
 bin/magento cron:run --group=fullmetrix
+bin/magento cron:run --group=fullmetrix_collect
 bin/magento cache:flush
 ```
 
+Run the same commands after every update.
+
 In production mode, `setup:upgrade` clears `pub/static`: always run `setup:static-content:deploy` (with your store locales, for example `fr_FR en_US`) before `cache:flush`, for an installation and for every update. Without it the store answers 500. The `cron:run --group=fullmetrix` pass downloads the measurement script right away; without it the pages load it from fullmetrix.com until the next cron pass.
+
+The module adds two cron groups, `fullmetrix` and `fullmetrix_collect`. If your host runs the cron groups one by one (a `cron:run --group=...` line per group, or a list of groups in the hosting panel), add both groups. The `fullmetrix_collect` group runs every minute in its own process, returns at once when Fullmetrix asks for nothing, and lets the store send its data itself when a firewall such as Cloudflare blocks the calls from Fullmetrix. A pass can also be started by hand:
+
+```bash
+bin/magento fullmetrix:collect:run
+```
 
 ## Connection
 
