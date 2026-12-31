@@ -34,18 +34,6 @@ class EntitySerializer
         'protect_code', 'x_forwarded_for',
     ];
 
-    /**
-     * Motifs appliques aux colonnes des tables tierces, bilingue: un module
-     * francais nomme ses colonnes jeton_api ou mot_de_passe, qui ne contiennent
-     * aucun motif anglais.
-     */
-    private const SENSITIVE_KEY_PATTERNS = [
-        'password', 'passwd', 'secret', 'token', 'api_key', 'apikey',
-        'private_key', 'salt', 'nonce', 'credential',
-        'jeton', 'mot_de_passe', 'motdepasse', 'cle_api', 'cle_secrete',
-        'cle_privee', 'empreinte', 'signature',
-    ];
-
     private const ORDER_MAPPED_KEYS = [
         'entity_id', 'increment_id', 'status', 'state',
         'order_currency_code', 'base_currency_code', 'base_to_order_rate',
@@ -324,7 +312,7 @@ class EntitySerializer
             'customer_email' => (string) $order->getCustomerEmail(),
             'customer_group_id' => (int) $order->getCustomerGroupId(),
             'customer_group' => $this->customerGroup((int) $order->getCustomerGroupId()),
-            'customer_note' => (string) $order->getCustomerNote(),
+            'customer_note' => (string) Privacy::maskNote((string) $order->getCustomerNote()),
             'customer_ip_address' => (string) $order->getRemoteIp() ?: null,
             'store' => [
                 'id' => (int) $order->getStoreId(),
@@ -396,9 +384,9 @@ class EntitySerializer
             'prefix' => (string) $customer->getPrefix(),
             'suffix' => (string) $customer->getSuffix(),
             'date_of_birth' => $this->iso((string) $customer->getDob()),
-            'vat_number' => (string) $customer->getTaxvat() ?: null,
+            'vat_number' => (string) Privacy::maskNote((string) $customer->getTaxvat()) ?: null,
             'phone' => null !== $billing ? (string) $billing->getTelephone() : null,
-            'company' => null !== $billing ? (string) $billing->getCompany() : null,
+            'company' => null !== $billing ? (string) Privacy::maskNote((string) $billing->getCompany()) : null,
             'city' => null !== $billing ? (string) $billing->getCity() : null,
             'country' => null !== $billing ? (string) $billing->getCountryId() : null,
             'newsletter' => $newsletter,
@@ -604,7 +592,7 @@ class EntitySerializer
             'date_modified' => $this->iso((string) $product->getUpdatedAt()),
             'meta_data' => array_merge(
                 $this->relatedMetaFor('products', (int) $product->getId()),
-                $this->extraAttributesMeta($product->getData(), self::PRODUCT_MAPPED_KEYS)
+                $this->extraAttributesMeta($product->getData(), self::PRODUCT_MAPPED_KEYS, '', Privacy::SCOPE_CATALOG)
             ),
         ];
     }
@@ -647,7 +635,7 @@ class EntitySerializer
             'meta_data' => $this->extraAttributesMeta($category->getData(), [
                 'entity_id', 'name', 'url_key', 'parent_id', 'description',
                 'product_count', 'image', 'position', 'created_at', 'updated_at',
-            ]),
+            ], '', Privacy::SCOPE_CATALOG),
         ];
     }
 
@@ -731,7 +719,12 @@ class EntitySerializer
                 'quantity' => (float) $item->getQty(),
                 'total' => $this->money((float) $item->getRowTotal() - (float) $item->getDiscountAmount()),
                 'total_tax' => $this->money((float) $item->getTaxAmount()),
-                'meta_data' => $this->extraAttributesMeta($item->getData(), self::LINE_ITEM_MAPPED_KEYS),
+                'meta_data' => $this->extraAttributesMeta(
+                    $item->getData(),
+                    self::LINE_ITEM_MAPPED_KEYS,
+                    '',
+                    Privacy::SCOPE_LINE
+                ),
             ];
         }
 
@@ -753,7 +746,7 @@ class EntitySerializer
             'order_number' => null !== $order ? (string) $order->getIncrementId() : '',
             'amount' => $this->money((float) $creditmemo->getGrandTotal()),
             'currency' => (string) $creditmemo->getOrderCurrencyCode(),
-            'reason' => (string) ($creditmemo->getCustomerNote() ?: ''),
+            'reason' => (string) Privacy::maskNote((string) $creditmemo->getCustomerNote()),
             'customer_email' => null !== $order ? (string) $order->getCustomerEmail() : null,
             'date_created' => $this->iso((string) $creditmemo->getCreatedAt()),
             'shipping_lines' => $shippingLines,
@@ -873,20 +866,23 @@ class EntitySerializer
             $metaData = [];
             $productOptions = $item->getProductOptions();
             foreach ($productOptions['attributes_info'] ?? [] as $attribute) {
-                $metaData[] = [
-                    'key' => (string) ($attribute['label'] ?? ''),
-                    'value' => (string) ($attribute['value'] ?? ''),
-                ];
+                $label = (string) ($attribute['label'] ?? '');
+                $answer = Privacy::filterValue('', $label, (string) ($attribute['value'] ?? ''), Privacy::SCOPE_LINE);
+                if (null !== $answer) {
+                    $metaData[] = ['key' => $label, 'value' => $answer];
+                }
             }
             foreach ($productOptions['options'] ?? [] as $option) {
-                $metaData[] = [
-                    'key' => (string) ($option['label'] ?? ''),
-                    'value' => (string) ($option['print_value'] ?? $option['value'] ?? ''),
-                ];
+                $label = (string) ($option['label'] ?? '');
+                $answer = (string) ($option['print_value'] ?? $option['value'] ?? '');
+                $answer = Privacy::filterValue('', $label, $answer, Privacy::SCOPE_LINE);
+                if (null !== $answer) {
+                    $metaData[] = ['key' => $label, 'value' => $answer];
+                }
             }
             $metaData = $this->mergeMeta(
                 $metaData,
-                $this->extraAttributesMeta($item->getData(), self::LINE_ITEM_MAPPED_KEYS)
+                $this->extraAttributesMeta($item->getData(), self::LINE_ITEM_MAPPED_KEYS, '', Privacy::SCOPE_LINE)
             );
 
             $items[] = [
@@ -983,10 +979,10 @@ class EntitySerializer
         return [
             'first_name' => (string) $address->getFirstname(),
             'last_name' => (string) $address->getLastname(),
-            'company' => (string) $address->getCompany(),
-            'vat_number' => (string) $address->getVatId(),
-            'address_1' => (string) ($street[0] ?? ''),
-            'address_2' => (string) ($street[1] ?? ''),
+            'company' => (string) Privacy::maskNote((string) $address->getCompany()),
+            'vat_number' => (string) Privacy::maskNote((string) $address->getVatId()),
+            'address_1' => (string) Privacy::maskNote((string) ($street[0] ?? '')),
+            'address_2' => (string) Privacy::maskNote((string) ($street[1] ?? '')),
             'city' => (string) $address->getCity(),
             'state' => (string) ($address->getRegion() ?: $address->getRegionCode() ?: ''),
             'postcode' => (string) $address->getPostcode(),
@@ -1012,10 +1008,10 @@ class EntitySerializer
         return [
             'first_name' => (string) $address->getFirstname(),
             'last_name' => (string) $address->getLastname(),
-            'company' => (string) $address->getCompany(),
-            'vat_number' => (string) $address->getVatId(),
-            'address_1' => (string) ($street[0] ?? ''),
-            'address_2' => (string) ($street[1] ?? ''),
+            'company' => (string) Privacy::maskNote((string) $address->getCompany()),
+            'vat_number' => (string) Privacy::maskNote((string) $address->getVatId()),
+            'address_1' => (string) Privacy::maskNote((string) ($street[0] ?? '')),
+            'address_2' => (string) Privacy::maskNote((string) ($street[1] ?? '')),
             'city' => (string) $address->getCity(),
             'state' => (string) ($address->getRegion() ?: ''),
             'postcode' => (string) $address->getPostcode(),
@@ -1493,16 +1489,20 @@ class EntitySerializer
      * @param array $data
      * @param array $mappedKeys
      * @param string $prefix
+     * @param string $scope
      * @return array
      */
-    private function extraAttributesMeta(array $data, array $mappedKeys, string $prefix = ''): array
-    {
+    private function extraAttributesMeta(
+        array $data,
+        array $mappedKeys,
+        string $prefix = '',
+        string $scope = Privacy::SCOPE_PERSON
+    ): array {
         $short = [];
         $long = [];
         foreach ($data as $key => $value) {
             if (\in_array($key, $mappedKeys, true)
-                || \in_array($key, self::SENSITIVE_KEYS, true)
-                || self::isSensitiveKey((string) $key)) {
+                || \in_array($key, self::SENSITIVE_KEYS, true)) {
                 continue;
             }
             if (null === $value || !\is_scalar($value)) {
@@ -1515,6 +1515,10 @@ class EntitySerializer
             // A custom attribute can hold binary or badly encoded bytes, which
             // would make the payload unserializable and lose the whole entity.
             if (1 !== preg_match('//u', $text)) {
+                continue;
+            }
+            $text = Privacy::filterValue($prefix, (string) $key, $text, $scope);
+            if (null === $text) {
                 continue;
             }
             if (\strlen($text) <= self::META_SHORT_VALUE_LENGTH) {
@@ -1617,7 +1621,8 @@ class EntitySerializer
                 $pending[$id][] = $this->extraAttributesMeta(
                     $row,
                     ['entity_id', 'id', $fkColumn],
-                    $short . '_'
+                    $short . '_',
+                    'products' === $entity ? Privacy::SCOPE_CATALOG : Privacy::SCOPE_PERSON
                 );
             }
         }
@@ -1675,7 +1680,7 @@ class EntitySerializer
         $kept = [];
         foreach ($rows as $row) {
             $name = (string) $row['table_name'];
-            if ($this->isCoreTable($name)) {
+            if ($this->isCoreTable($name) || Privacy::isPrivateTable($name)) {
                 continue;
             }
             $kept[$name] = (string) ($row['pk_column'] ?? '');
@@ -1825,26 +1830,6 @@ class EntitySerializer
         }
 
         return $metaData;
-    }
-
-    /**
-     * Tells whether the sensitive key.
-     *
-     * @param string $key
-     * @return bool
-     */
-    // Pure helper, nothing to intercept.
-    // phpcs:ignore Magento2.Functions.StaticFunction
-    private static function isSensitiveKey(string $key): bool
-    {
-        $lower = strtolower($key);
-        foreach (self::SENSITIVE_KEY_PATTERNS as $pattern) {
-            if (str_contains($lower, $pattern)) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     /**

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.9.1
+
+- Les données sensibles que d'autres extensions rangent sur les commandes et les clients ne quittent plus la boutique : IBAN et coordonnées bancaires, chiffres de carte, pièces d'identité, mots de passe, jetons d'accès, codes de carte cadeau, adresses IP enregistrées par ces extensions. Le tri porte sur le nom du champ, puis sur le contenu (JSON et valeurs sérialisées compris).
+- Un IBAN (longueur du pays et clé de contrôle) ou un numéro de carte (clé de Luhn) écrit dans une note, une adresse ou un champ libre est masqué ou retiré.
+- Produits, catégories et codes promo : seuls les secrets techniques sont retirés, les caractéristiques ne changent pas.
+
 ## 1.9.0
 
 - Collecte par la boutique : quand Cloudflare ou un pare-feu bloque les appels de Fullmetrix, la boutique demande à Fullmetrix ce qu'il attend (`collect/claim`), l'exécute et dépose le résultat (`collect/push`). Appels signés (signature v2), réponse vérifiée avec le nonce envoyé, TLS vérifié, aucune redirection suivie.

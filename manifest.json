@@ -1,5 +1,5 @@
 {
-  "version": "1.9.0",
+  "version": "1.9.1",
   "minimumRequired": "1.1.0",
-  "changelog": "Collecte par la boutique : quand Cloudflare bloque les appels de Fullmetrix, la boutique envoie elle-même ses données par le cron (groupe fullmetrix_collect, chaque minute, sort aussitôt si rien n'est attendu). Prix avec les règles de prix catalogue, adresses sécurisées, boutique et langue configurées, comme l'export direct. Le flux direct ne change pas. Après la mise à jour, lancez setup:upgrade, setup:di:compile, setup:static-content:deploy (avec les langues de la boutique), cron:run --group=fullmetrix, cron:run --group=fullmetrix_collect puis cache:flush."
+  "changelog": "Les données sensibles que d'autres extensions rangent sur les commandes et les clients ne quittent plus la boutique : coordonnées bancaires, chiffres de carte, pièces d'identité, mots de passe, jetons d'accès, codes de carte cadeau et adresses IP enregistrées par ces extensions. Un IBAN ou un numéro de carte écrit dans une note est masqué. Les autres champs ne changent pas. Après la mise à jour, Fullmetrix relance un import complet. Après la mise à jour, lancez setup:upgrade, setup:di:compile puis cache:flush."
 }
